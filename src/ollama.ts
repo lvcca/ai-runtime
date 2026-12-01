@@ -98,13 +98,14 @@ export const ollamaShow = async ({
 export const ollamaGenerate = async (
     prompt: string,
     model: LLM_MODEL = LLM_MODEL.QWEN3_CODER,
+    verbose: boolean = true
 ) => {
     try {
-        logger.info(`calling llm ${prompt}`);
+        if (verbose) logger.info(`ollamaGenerate query: ${prompt}`);
 
         const karpathyGuidelines = `${CONTEXTS['karpathyGuidelines']} + '\n'`;
 
-        const response = await fetch(`${OLLAMA_URL}1`, {
+        const response = await fetch(`${OLLAMA_URL}/api/generate`, {
             body: JSON.stringify({
                 model,
                 prompt: `${karpathyGuidelines} ${prompt}`,
@@ -117,7 +118,9 @@ export const ollamaGenerate = async (
         });
         assert(response.ok, `ollamaShow unsuccessful: ${response.status}.`)
         const _response = (await response.json()) as OllamaCallResponse;
-
+        
+        if (verbose) logger.info(`ollamaGenerate response: ${_response.response}`);
+        
         return _response.response;
     } catch (e) {
         logger.error(`something went wrong in call_llm: ${JSON.stringify(e)}`);

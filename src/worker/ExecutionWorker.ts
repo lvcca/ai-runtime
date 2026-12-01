@@ -1,4 +1,5 @@
-import { llmToolcall, CONTEXTS, getTypeFromFile } from '../llm.ts';
+import { getLatestPrompt } from '../api/util.ts';
+import { llmToolcall, CONTEXTS, getTypeFromFile, useTypeFromFile } from '../llm.ts';
 import { getLogger } from '../logger/logger.ts';
 import {
 	type _Status,
@@ -8,12 +9,12 @@ import {
 } from '../state/types.ts';
 import { getExec, setExec } from '../state/util.ts';
 import { toolRegistry } from '../tools/ToolRegistry.ts';
-import { ToolExec, appendToTransactionLog } from './util.ts';
+import { toolExec, appendToTransactionLog } from './util.ts';
 import { randomUUID } from 'node:crypto';
 
 const logger = getLogger('ExecutionWorker');
 
-export const GetToolExecPayload = async (
+export const getToolExecPayload = async (
 	task: string,
 	currObj: StateTransaction
 ) =>
@@ -50,13 +51,12 @@ RULES:
 - Any text not in Javascript notation MUST be prepended with a comment
 
 ONLY ACCEPTABLE OUTPUT FORMAT:
-ToolCallPayload from: {
-	${await getTypeFromFile({file: 'ApiToolChain.d.ts'})}
-}
+${useTypeFromFile({file: 'ApiToolChain.d.ts', typeName: 'ToolCallPayload'})}
 `);
 
-export const runExec = async (exec_id: string, userRequest: string, ) => {
-	logger.debug(`RunExec, id: ${exec_id}, task: ${userRequest}`);
+export const runExec = async (exec_id: string, verbose?: boolean) => {
+	
+	if (verbose) logger.debug(`RunExec, id: ${exec_id}`);
 	
 	// set status
 	await setExec({
@@ -67,12 +67,15 @@ export const runExec = async (exec_id: string, userRequest: string, ) => {
 	});
 
 	const currEntry: StateTransaction = await getExec(exec_id);
+
+	// currently latest appended
+	const userRequest = await getLatestPrompt({id: exec_id, promptType: 'userRequestChain'});
 	
-	let finalOutput: string | undefined;
+	let output: string | undefined;
 
 	try {
 
-		let toolExecChain = await GetToolExecPayload(userRequest, currEntry);
+		let toolExecChain = await getToolExecPayload(userRequest, currEntry);
 
 		await appendToTransactionLog({
 			_id: exec_id,
@@ -82,7 +85,7 @@ export const runExec = async (exec_id: string, userRequest: string, ) => {
 
 		// task execution env
 		const toolExecId = randomUUID();
-		const toolOutput = await ToolExec({
+		const toolOutput = await toolExec({
 			toolExecId,
 			task: userRequest,
 			toolExecPayload: toolExecChain,
@@ -90,18 +93,18 @@ export const runExec = async (exec_id: string, userRequest: string, ) => {
 
 		// execution result
 		if (typeof toolOutput === 'string') {
-			finalOutput = toolOutput;
+			output = toolOutput;
 
 			await setExec({
 				id: exec_id,
 				status: { status: Status.COMPLETED },
-				result: finalOutput,
+				result: output,
 			});
 
 			await appendToTransactionLog({
 				_id: exec_id,
 				type: TaskType.EXECUTION,
-				newLLMResponse: finalOutput,
+				newLLMResponse: output,
 			});
 		}
 
@@ -121,5 +124,5 @@ export const runExec = async (exec_id: string, userRequest: string, ) => {
 		});
 	}
 
-	return finalOutput;
+	return output;
 };

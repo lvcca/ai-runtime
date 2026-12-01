@@ -322,27 +322,45 @@ ${getTypeFromFile({file: 'ValidatorResponse.d.ts'})}
 	return validatorResponse;
 };
 
+export const getLatestPrompt = async ({id, promptType}:{id: string, promptType: keyof PromptChain}) => {
+	const _tx = await redisGet<StateTransaction>(id);
+	let requestChain: string [] | undefined;
+
+	switch(promptType) {
+		case 'llmResponseChain':
+			requestChain = _tx?.promptChain?.llmResponseChain;
+			break;
+		case 'userRequestChain':
+			requestChain = _tx?.promptChain?.userRequestChain;
+			break;
+
+		default:
+			throw Error('incorrect promptType')
+	}
+	
+	assert(!!requestChain, 'user request chain undefined!')
+	assert(requestChain.length > 0, 'user request chain is empty!')
+
+	// currently latest appended
+	const latestRequest = requestChain[requestChain.length - 1];
+	
+	return latestRequest
+}
+
 export const runCommon = async ({id, type, verbose}:{id: string, type: TaskType, verbose?: boolean}) => {
 	let result: string | undefined;
 
-	const _tx = await redisGet<StateTransaction>(id);
-
-	const taskDirect = _tx?.type === TaskType.TASK_DIRECT;
-	const userRequestChain = _tx?.promptChain?.userRequestChain;
-	
-	assert(!!userRequestChain, 'user request chain undefined!')
-	assert(userRequestChain.length > 0, 'user request chain is empty!')
-
-	// currently latest appended
-	const latestRequest = userRequestChain[userRequestChain.length - 1];
+	const taskDirect = type === TaskType.TASK_DIRECT;
 
 	switch (type) {
+		// general task, no execution: ex. reasoning, validations, etc..
 		case TaskType.TASK_DIRECT:
 		case TaskType.TASK:
-			result = await runTask(id, latestRequest, taskDirect);
+			result = await runTask(id, taskDirect);
 			break;
+		// executions, ex: task requires current working directory name
 		case TaskType.EXECUTION:
-			result = await runExec(id, latestRequest);
+			result = await runExec(id);
 			break;
 
 		default:
@@ -350,7 +368,7 @@ export const runCommon = async ({id, type, verbose}:{id: string, type: TaskType,
 	}
 
 	if (verbose) logger.info(
-		`start result: type: ${type}, task: ${userRequestChain}, result: ${result}`,
+		`start result: type: ${type}, result: ${result}`,
 	);
 
 	return result;
@@ -523,6 +541,11 @@ export const newJob = async (req: Request, res: Response) => {
 	const successful = await generalInsert({ req, type: TaskType.TOOL_JOB });
 	return res.status(200).send(successful);
 };
+
+export const newShellJob = async (req: Request, res: Response) => {
+	const successful = await generalInsert({ req, type: TaskType.SHELL_JOB });
+	return res.status(200).send(successful);
+}
 
 export const deleteTask = async (req: Request, res: Response) => {
 	const id = getHeader(req, 'id');

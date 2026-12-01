@@ -1,12 +1,12 @@
 import { getLogger } from '../logger/logger.ts';
-import { getTypeFromFile, llmTasks } from '../llm.ts';
+import { getTypeFromFile, llmTasks, useTypeFromFile } from '../llm.ts';
 import { TaskType } from '../state/types.ts';
 import { parseJsonSafe, appendToTransactionLog } from './util.ts';
 import type { PlannerWorkerPlan, PlannerWorkerResultType } from '../prompts/types/PlannerWorkerTypes.js';
 
 const logger = getLogger('Planner');
 
-export const genDynamicSteps = (n: number): PlannerWorkerPlan => {
+export const generateDynamicStepExample = (n: number): PlannerWorkerPlan => {
 	const steps: string[] = [];
 
 	for (let i = 0; i < n; i++) {
@@ -33,32 +33,30 @@ export const getPlan = async ({task, maxSteps=5}:{task: string, maxSteps?: numbe
     ${task}
 
 	OUTPUT FORMAT:
-	use PlannerWorkerPlan from : {
-		${await getTypeFromFile({file: 'PlannerWorkerTypes.d.ts'})}
-	}
+	${useTypeFromFile({file: 'PlannerWorkerTypes.d.ts', typeName: 'PlannerWorkerPlan'})}
 	
 	MaxSteps:
 	${maxSteps}
 
 	Example:
-	${genDynamicSteps(maxSteps)}
+	${generateDynamicStepExample(maxSteps)}
 `);
 
-export const RevisePlan = async ({
+export const revisePlan = async ({
 	task_id,
 	task,
 	plan,
-	depth = 5,
+	recursionDepth = 5,
 	verbose=false
 }: {
 	task_id: string;
 	task: string;
 	plan: string;
-	depth?: number;
+	recursionDepth?: number;
 	verbose?: boolean
 }): Promise<PlannerWorkerResultType> => {
 	// recursion exit
-	if (depth == 0) {
+	if (recursionDepth == 0) {
 		await appendToTransactionLog({
 			_id: task_id,
 			type: TaskType.TASK,
@@ -85,7 +83,7 @@ export const RevisePlan = async ({
 		newLLMResponse: plan,
 	});
 
-	const prompt = `You are a planning critic. You only have ${depth} number of attempts left to get this right.
+	const prompt = `You are a planning critic. You only have ${recursionDepth} number of attempts left to get this right.
 
 TASK:
 ${task}  
@@ -117,23 +115,15 @@ ${JSON.stringify({
 	plan_feedback: [], // <-- populated with problems with previous steps
 })}
 `;
-
-	if (verbose) logger.info(`prompt: ${prompt}`);
-
-	const raw = await llmTasks(prompt);
-
-	assert(!!raw, 'no response from llm...')
-
-	if (verbose) logger.info(`raw response: ${raw}`);
-
-	const result = parseJsonSafe<PlannerWorkerResultType>(raw);
+	const llmTaskResult = await llmTasks(prompt);
+	const result = parseJsonSafe<PlannerWorkerResultType>(llmTaskResult);
 
 	if (!result)
-		return RevisePlan({
+		return revisePlan({
 			task_id,
 			task,
 			plan,
-			depth: depth - 1,
+			recursionDepth: recursionDepth - 1,
 		});
 
 	if (result.approved) return result;
@@ -146,11 +136,11 @@ ${JSON.stringify({
 		if (plan_feedback)
 			_new_plan = `${new_plan}\n\nThe previous plan did not accomplish the following: ${JSON.stringify(plan_feedback)}\n\n`;
 
-		return RevisePlan({
+		return revisePlan({
 			task_id,
 			task,
 			plan: _new_plan,
-			depth: depth - 1,
+			recursionDepth: recursionDepth - 1,
 		});
 	}
 };

@@ -3,7 +3,7 @@ import { getLogger } from '../logger/logger.ts';
 import type { PlannerWorkerResultType } from '../prompts/types/PlannerWorkerTypes.js';
 import { _Status, Status, TaskType } from '../state/types.ts';
 import { setTask } from '../state/util.ts';
-import { getPlan, RevisePlan } from './Planner.ts';
+import { getPlan, revisePlan } from './Planner.ts';
 import { appendToTransactionLog } from './util.ts';
 
 const logger = getLogger('ShellWorker');
@@ -24,7 +24,7 @@ export const RunShellTask = async ({tid, task}:{tid: string, task: string}) => {
 	try {
 		plan = await getPlan({task});
 
-		const result: PlannerWorkerResultType = await RevisePlan({
+		const result: PlannerWorkerResultType = await revisePlan({
 			task_id: tid,
 			task,
 			plan,

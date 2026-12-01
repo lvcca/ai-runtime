@@ -136,10 +136,10 @@ export class ToolRegistry {
 	 * 	list schemas available
 	 * 	@returns {Map<string, string>} map of tool schema name to tool schema
 	 */
-	public listSchemas(): schemaInfoType []  {
+	public listSchemas(): Partial<RegisteredToolEntry> []  {
 		const schemas = Array.from(this._tools.values()).map(
 			tool => {
-				const currSchema: schemaInfoType = {
+				const currSchema: Partial<RegisteredToolEntry> = {
 					name: tool.name, 
 					schema: tool.schema,
 					filename: tool.filename
@@ -149,8 +149,6 @@ export class ToolRegistry {
 		return schemas
 	}
 }
-
-export type schemaInfoType = {name: string, schema: Tool, filename: string}
 
 export const toolRegistry = new ToolRegistry();
 

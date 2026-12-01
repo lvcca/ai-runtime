@@ -25,8 +25,8 @@ export const TaskType = {
 	TASK_DIRECT: 'TASK_DIRECT', // for direct llm query, no fancy tool or runtime stuffs
 	TASK: 'TASK',
 	EXECUTION: 'EXECUTION',
-	TOOL_JOB: 'TOOL_JOB',
-	SHELL_JOB: 'SHELL_JOB',
+	TOOL_JOB: 'TOOL_JOB', // executed tool call available from runtime exec
+	SHELL_JOB: 'SHELL_JOB', // executed shell job available from runtime exec
 } as const;
 
 export type TaskType = (typeof TaskType)[keyof typeof TaskType];

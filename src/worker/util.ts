@@ -456,7 +456,7 @@ export const formatJobResults = (jobs: Map<string, string | undefined>): string 
  * @returns
  */
 
-const ExecToolCall = async (exec_id: string, toolPayload: ToolCallPayload, verbose?: boolean) => {
+const execToolCall = async (exec_id: string, toolPayload: ToolCallPayload, verbose?: boolean) => {
 	let pivotRequired = false;
 	let final_results: string = 'FAILED';
 	let jobs = new Map<string, string | undefined>(); // local map of jobs within function call
@@ -573,23 +573,31 @@ const ExecToolCall = async (exec_id: string, toolPayload: ToolCallPayload, verbo
 };
 
 /**
- *
+	 * # order 
+	 *   * narrow
+	 * 	 * extract json
+	 * 	 * parse json
+	 * 	 * exec json
+	 * 	 * return result
  * @param toolExecId id for tool exec transaction
  * @param task task attempting to be accomplished
  * @param toolExecPayload stringified tool exec payload
  * @returns {Promise<string>}
  */
 
-export const ToolExec = async ({
+export const toolExec = async ({
 	toolExecId,
 	task,
 	toolExecPayload,
+	verbose=true
 }: {
 	toolExecId: string;
 	task: string;
 	toolExecPayload: string;
-}) => {
-	logger.debug(`ToolExec`);
+	verbose?: boolean
+}): Promise<string> => {
+
+	if (verbose) logger.debug(`calling tool exec`);
 
 	await setExec({
 		id: toolExecId,
@@ -607,7 +615,7 @@ export const ToolExec = async ({
 		newLLMResponse: toolExecPayload,
 	});
 
-	let result: string = 'FAILED';
+	let execResult: string = 'FAILED';
 
 	try {
 		const narrowed = await llmDataNarrower(
@@ -616,26 +624,19 @@ export const ToolExec = async ({
 
 		const responseBlock = await extractResponseBlock(narrowed);
 
-		if (!responseBlock)
-			throw new Error(`no block found from narrowed response, block: ${responseBlock}`);
+		assert(responseBlock, 'no block found from narrowed response...')
 
-		const json_response = parseJsonSafe<ToolCallPayload>(responseBlock);
-		const steps = json_response.identifiedInternalToolsRequired;
+		const jsonResponse = parseJsonSafe<ToolCallPayload>(responseBlock);
+		const steps = jsonResponse.identifiedInternalToolsRequired;
 
-		// ensure valid array
-		if (
-			!Array.isArray(steps) ||
-			!steps ||
-			(Array.isArray(steps) && steps.length < 1)
-		)
-			throw new Error(`no steps found: ${steps}`);
+		assert(Array.isArray(steps) && steps.length, 'no steps found...');
 
 		// exec
-		result = await ExecToolCall(toolExecId, json_response);
+		execResult = await execToolCall(toolExecId, jsonResponse);
 
 		await setExec({
 			id: toolExecId,
-			result,
+			result: execResult,
 			status: { 
 				status: Status.COMPLETED 
 			},
@@ -644,10 +645,11 @@ export const ToolExec = async ({
 		await appendToTransactionLog({
 			_id: toolExecId,
 			type: TaskType.EXECUTION,
-			newLLMResponse: result,
+			newLLMResponse: execResult,
 		});
+
 	} catch (e) {
-		logger.error(`something went wrong in ToolExec: ${e}`);
+		logger.error(`something went wrong in toolExec: ${e}`);
 
 		await setExec({
 			id: toolExecId,
@@ -656,7 +658,7 @@ export const ToolExec = async ({
 	}
 
 	// finalized formatted result from tool jobs run
-	return result;
+	return execResult;
 };
 
 export const simplifyOpinion = async (next_step: string) =>
@@ -672,7 +674,7 @@ ${await useTypeFromFile({file: 'ShellBranch.d.ts', typeName: 'ShellBranchAnalysi
 </LLM_RESPONSE>
 `);
 
-const FormatStringArray = (results: string[]) => {
+const formatStringArray = (results: string[]) => {
 	let res = ``;
 	for (const result of results) {
 		res += result + '\n';
@@ -680,7 +682,7 @@ const FormatStringArray = (results: string[]) => {
 	return res;
 };
 
-export const GetSecondOpinion = async (
+export const getSecondOpinion = async (
 	analysis: string,
 	job_results: string[],
 	job_ids: string[],
@@ -717,19 +719,17 @@ Each job must conform to the ShellResults structure:
 ${CONTEXTS['shellResultsTypes']}
 
 Job Results:
-${FormatStringArray(job_results)}
+${formatStringArray(job_results)}
 
 Job IDs:
-${FormatStringArray(job_ids)}
+${formatStringArray(job_ids)}
 
 Task Goal as original_task_goal:
 ${await getTask(task_id)}
 
 Expected Output Format:
 <LLM_RESPONSE>
-    use ShellBranchAnalysis from the following: {
-		${await getTypeFromFile({file: 'ShellBranch.d.ts'})}
-	}
+${useTypeFromFile({file: 'ShellBranch.d.ts', typeName: 'ShellBranchAnalysis'})}
 </LLM_RESPONSE>
 `);
 
@@ -782,10 +782,10 @@ Each job must conform to the ShellResults structure:
 ${CONTEXTS['shellResultsTypes']}
 
 Job Results:
-${FormatStringArray(job_results)}
+${formatStringArray(job_results)}
 
 Job IDs:
-${FormatStringArray(job_ids)}
+${formatStringArray(job_ids)}
 
 Task Goal as original_task_goal:
 ${await getTask(task_id)}
@@ -798,8 +798,7 @@ Analysis Instructions:
 
 Expected Output Format:
 <LLM_RESPONSE>
-    ShellBranchAnalysis
-	${await getTypeFromFile({file: 'ShellBranch.d.ts'})}
+	${useTypeFromFile({file: 'ShellBranch.d.ts', typeName: 'ShellBranchAnalysis'})}
 </LLM_RESPONSE>`);
 
 	return finalResults;

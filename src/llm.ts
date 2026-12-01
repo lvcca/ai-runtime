@@ -44,7 +44,7 @@ export const getTypeFromFile = async ({
 	verbose?: boolean;
 }) => {
 
-	let fileString: string | undefined;
+	let fileContent: string | undefined;
 
 	if (verbose) logger.debug(`desired file read: ${file}`);
 
@@ -52,13 +52,13 @@ export const getTypeFromFile = async ({
 		const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 		const appDistDir = path.resolve(currentDirectory, '../dist/prompts/types/');
 		const filePath = path.join(appDistDir, file);
-		fileString = await readFile(filePath, 'utf8');
-		if (verbose) logger.debug(`file_string: ${fileString}`);
+		fileContent = await readFile(filePath, 'utf8');
+		if (verbose) logger.debug(`file_string: ${fileContent}`);
 	} catch (e) {
 		logger.error(`something went wrong in load_context ${e}`);
 	}
 
-	return fileString;
+	return fileContent;
 };
 
 export const useTypeFromFile = async ({file, typeName}:{file: string, typeName: string}) => `use ${typeName} from: {
@@ -76,7 +76,7 @@ const TASK_RESULTS_VALIDATOR = './prompts/task_validator.md';
 const TASK_RESULTS_SUMMARIZER = './prompts/task_summarizer.md';
 const SHELL_EXECUTOR_PROMPTS_FILE = './prompts/shell_executor_prompts.md';
 const SHELL_EXECUTOR_BRANCH_PROMPTS_FILE =
-	'./prompts/shell_executor_branch_prompts.md';
+	'./prompts/pshell_executor_branch_prompts.md';
 const SHELL_EXECUTOR_BRANCH_SIMPLIFIER_PROMPTS_FILE =
 	'./prompts/shell_executor_branch_simplifier.md';
 const SHELL_RESULTS_ANALYZER_PROMPTS_FILE =
@@ -84,6 +84,7 @@ const SHELL_RESULTS_ANALYZER_PROMPTS_FILE =
 const KARPATHY_GUIDELINES_PROMPTS_FILE =
 	'./prompts/karpathy_guidelines_prompts.md';
 const TASK_RESULT_JUNCTION_MANAGER = './prompts/junction_manager.md';
+const EXEC_BRANCH_ANALYST = './prompts/execBranchAnalyst.md'
 
 /**
  * types @TODO replace all type refs with calls to {@link getTypeFromFile}
@@ -151,6 +152,7 @@ export const CONTEXTS = {
 	shellResultsTypes: await loadContext({
 		promptsMdFile: SHELL_RESULTS_TYPE_FILE,
 	}),
+	execBranchAnalyst: await loadContext({promptsMdFile: EXEC_BRANCH_ANALYST})
 } as const;
 export type CONTEXTS = (typeof CONTEXTS)[keyof typeof CONTEXTS];
 
@@ -248,3 +250,5 @@ export const llmTaskSummarizer = async (prompt: string) => llmQuery({prompt, con
  * @returns 
  */
 export const llmTaskTransactionManager = async (prompt: string) => llmQuery({prompt, contexts: CONTEXTS.taskTransactionManager})
+
+export const llmExecBranchAnalyst = async (prompt: string) => llmQuery({prompt, contexts: CONTEXTS.execBranchAnalyst})

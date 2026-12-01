@@ -83,3 +83,7 @@ If you encounter any issues or have questions about using ai-runtime, please sub
  * forever tech debt, @TODO
  * ux after flows completed
  * collective / swarm mode 
+ * Roles (sys-admin):
+      check linux package manager update output, check git update commit history, perform check at update
+  * tech debt:
+    rule builder or generic markdown builder for prompts?
